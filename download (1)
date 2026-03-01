@@ -1,0 +1,18 @@
+# Database Connection
+DATABASE_URL=postgresql://neondb_owner:npg_gPRM1czGpO7U@ep-lucky-silence-ai0lrrlv-pooler.c-4.us-east-1.aws.neon.tech/neondb?sslmode=require
+
+# Server
+PORT=3000
+NODE_ENV=development
+
+# SMS (Quo)
+QUO_API_KEY=hX2ESkZa4UEazKJbYQkIQ3SezkYy5Jj8
+QUO_PHONE_NUMBER=+1 (973) 313-5111
+
+# Payment (Placeholder for now)
+STRIPE_KEY=sk_test_placeholder
+STRIPE_SECRET=sk_test_placeholder
+
+# CORS
+FRONTEND_URL=http://localhost:3001
+CUSTOMER_FORM_URL=https://handynest.us

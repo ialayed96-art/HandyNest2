@@ -1,0 +1,128 @@
+import pool from './db.js';
+
+/**
+ * Find matching handymen for a job
+ * Criteria:
+ * 1. Specialties array contains job service_type
+ * 2. Coverage_cities array contains job location_city
+ * 3. Is available and active
+ * Returns: first 5 matching handymen
+ */
+export async function findMatchingHandymen(jobData) {
+    try {
+        console.log(`🔍 Finding handymen for ${jobData.service_type} in ${jobData.location_city}...`);
+
+        const query = `
+            SELECT 
+                hp.id,
+                hp.specialties,
+                hp.coverage_cities,
+                hp.rating,
+                hp.total_jobs,
+                hp.is_available,
+                u.phone,
+                u.full_name,
+                u.email
+            FROM handyman_profiles hp
+            JOIN users u ON hp.id = u.id
+            WHERE 
+                hp.specialties @> $1::text[]
+                AND hp.coverage_cities @> $2::text[]
+                AND hp.is_active = true
+                AND hp.is_available = true
+            ORDER BY hp.rating DESC, hp.total_jobs DESC
+            LIMIT 5
+        `;
+
+        const result = await pool.query(query, [
+            [jobData.service_type],
+            [jobData.location_city]
+        ]);
+
+        console.log(`✅ Found ${result.rows.length} matching handymen`);
+        return result.rows;
+    } catch (error) {
+        console.error('❌ Error finding matching handymen:', error);
+        throw error;
+    }
+}
+
+/**
+ * Check if a handyman can accept a specific job
+ */
+export async function canHandymanAcceptJob(handymanId, jobData) {
+    try {
+        const result = await pool.query(
+            `SELECT specialties, coverage_cities AS cities, is_available 
+             FROM handyman_profiles 
+             WHERE id = $1`,
+            [handymanId]
+        );
+
+        if (result.rows.length === 0) return false;
+
+        const handyman = result.rows[0];
+        const hasSpecialty = handyman.specialties.includes(jobData.service_type);
+        const hasCoverage = handyman.cities.includes(jobData.location_city);
+        const isAvailable = handyman.is_available;
+
+        return hasSpecialty && hasCoverage && isAvailable;
+    } catch (error) {
+        console.error('❌ Error checking handyman eligibility:', error);
+        throw error;
+    }
+}
+
+/**
+ * Get all available jobs for a handyman
+ */
+export async function getAvailableJobsForHandyman(handymanId) {
+    try {
+        // Get handyman details
+        const handymanResult = await pool.query(
+            `SELECT specialties, coverage_cities FROM handyman_profiles WHERE id = $1`,
+            [handymanId]
+        );
+
+        if (handymanResult.rows.length === 0) {
+            return [];
+        }
+
+        const handyman = handymanResult.rows[0];
+
+        // Find pending jobs matching this handyman's specialties and coverage cities
+        const jobsResult = await pool.query(
+            `SELECT 
+                j.id,
+                j.service_type,
+                j.description,
+                j.location_city,
+                j.location_address,
+                j.estimated_price,
+                j.customer_name,
+                j.customer_phone,
+                j.photos,
+                j.created_at,
+                ROUND(
+                    3959 * acos(
+                        cos(radians($1::float)) * cos(radians(j.location_lat)) *
+                        cos(radians(j.location_lng) - radians($2::float)) +
+                        sin(radians($1::float)) * sin(radians(j.location_lat))
+                    )
+                ) AS distance_miles
+            FROM jobs j
+            WHERE 
+                j.status = 'pending'
+                AND j.handyman_id IS NULL
+                AND j.service_type = ANY($3::text[])
+                AND j.location_city = ANY($4::text[])
+            ORDER BY j.created_at DESC`,
+            [0, 0, handyman.specialties, handyman.coverage_cities]
+        );
+
+        return jobsResult.rows;
+    } catch (error) {
+        console.error('❌ Error getting available jobs:', error);
+        throw error;
+    }
+}
